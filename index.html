@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Prompt Quality Scorer — Skynet</title>
+  <style>
+    /* ====== Design System ====== */
+    :root {
+      --bg: #0a0f15;
+      --bg-2: #0d131c;
+      --card: #0f1722;
+      --elev: 0 10px 30px rgba(0,0,0,.35), 0 1px 0 rgba(255,255,255,.02) inset;
+      --text: #e8eef7;
+      --muted: #9fb0c6;
+      --muted-2: #7f90a7;
+      --border: #1e2a3a;
+      --accent: #54b6ff;
+      --accent-2: #2dd4bf;
+      --good: #2ecc71;
+      --warn: #f1c40f;
+      --bad: #e74c3c;
+      --shadow-accent: 0 0 0 1px #1e2a3a, 0 12px 40px rgba(26, 61, 112, .35);
+      --radius-lg: 18px;
+      --radius-md: 12px;
+      --radius-sm: 10px;
+      --ring: 0 0 0 2px rgba(84,182,255,.35);
+    }
+    [data-theme="light"]{
+      --bg: #f6f8fb;
+      --bg-2: #edf2f7;
+      --card: #ffffff;
+      --text: #0c1524;
+      --muted: #51607a;
+      --muted-2: #6b7a93;
+      --border: #d7e0eb;
+      --shadow-accent: 0 0 0 1px #d7e0eb, 0 12px 40px rgba(46, 91, 173, .15);
+    }
+    *{ box-sizing: border-box }
+    html, body { height: 100% }
+    body{
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Noto Sans, 'Apple SD Gothic Neo', 'Malgun Gothic', Arial;
+      color: var(--text);
+      background:
+        radial-gradient(1200px 600px at -10% -20%, rgba(84,182,255,.15), transparent 50%),
+        radial-gradient(1200px 600px at 110% 20%, rgba(45,212,191,.12), transparent 50%),
+        linear-gradient(180deg, var(--bg) 0%, var(--bg-2) 100%);
+    }
+    /* ====== Shell ====== */
+    header{
+      position: sticky; top: 0; z-index: 20;
+      backdrop-filter: blur(10px);
+      background: color-mix(in srgb, var(--bg-2) 70%, transparent);
+      border-bottom: 1px solid var(--border);
+    }
+    .container{ max-width: 1160px; margin: 0 auto; padding: 18px 18px }
+    .brand{
+      display:flex; align-items:center; gap:12px;
+    }
+    .logo{
+      width:36px; height:36px; border-radius:10px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      box-shadow: 0 6px 24px rgba(84,182,255,.25);
+    }
+    h1{ font-size: 20px; margin: 0 }
+    .sub{ color: var(--muted); font-size: 13px; }
+    .toolbar{ display:flex; gap:8px; align-items:center; margin-left:auto }
+    .tbtn{
+      appearance: none; border:1px solid var(--border); background: transparent; color: var(--text);
+      padding:8px 12px; border-radius: var(--radius-sm); cursor:pointer; font-weight:600; font-size:13px;
+    }
+    .tbtn:hover{ box-shadow: var(--ring) }
+    main{ padding: 24px 18px 60px }
+    /* ====== Layout ====== */
+    .grid{ display:grid; grid-template-columns: 1.1fr .9fr; gap: 18px; }
+    .card{
+      background: var(--card); border:1px solid var(--border); border-radius: var(--radius-lg);
+      padding: 16px; box-shadow: var(--shadow-accent);
+    }
+    .section-title{ font-size:13px; color: var(--muted); margin-bottom: 8px; letter-spacing:.2px }
+    textarea{
+      width:100%; min-height:280px; resize: vertical;
+      background: color-mix(in srgb, var(--card) 80%, black 5%);
+      color: var(--text); border:1px solid var(--border); border-radius: var(--radius-md);
+      padding: 14px; font-size: 14px; line-height: 1.6; outline: none;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.02);
+      transition: border .15s ease, box-shadow .15s ease;
+    }
+    textarea:focus{ border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); box-shadow: var(--ring) }
+    .row{ display:flex; gap:10px; align-items:center; flex-wrap: wrap; margin-top: 10px }
+    .btn{
+      appearance:none; border: 0; background: linear-gradient(135deg, var(--accent), #3aa2ff);
+      color:#07111a; padding: 11px 16px; font-weight: 800; border-radius: var(--radius-md);
+      cursor:pointer; box-shadow: 0 8px 22px rgba(84,182,255,.35);
+      transition: transform .06s ease, filter .2s ease;
+    }
+    .btn:active{ transform: translateY(1px) scale(.99) }
+    .btn.secondary{ background: transparent; color: var(--text); border:1px solid var(--border); box-shadow:none }
+    .hint{ color: var(--muted); font-size: 12px; margin-top:8px }
+    .chips{ display:flex; gap:8px; flex-wrap:wrap; margin-top:8px }
+    .chip{
+      padding:7px 10px; border-radius: 999px; border:1px solid var(--border);
+      background: color-mix(in srgb, var(--card) 90%, black 5%); color: var(--muted); font-size:12px; cursor:pointer;
+    }
+    .chip:hover{ color: var(--text) }
+    /* ====== Score Panel ====== */
+    .score-row{ display:flex; align-items:baseline; justify-content:space-between }
+    .score-badge{ font-size: 56px; font-weight:900; letter-spacing: .5px }
+    .pill{ display:inline-block; padding:5px 10px; border:1px solid var(--border); border-radius:999px; color: var(--muted); font-size:12px }
+    .meter{ height: 12px; border-radius:999px; background: color-mix(in srgb, var(--card) 85%, black 7%); border:1px solid var(--border); overflow:hidden; margin:10px 0 2px }
+    .meter>span{ display:block; height:100%; width:0%; background: linear-gradient(90deg, var(--accent-2), var(--accent)); transition: width .35s ease; }
+    .kvs{ display:grid; grid-template-columns: 1fr 90px; gap: 10px; align-items:center; }
+    .mono{ font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace }
+    /* ====== Footer Card ====== */
+    details{ margin-top:8px }
+    summary{ list-style:none; cursor:pointer }
+    summary::marker, summary::-webkit-details-marker{ display:none }
+    .summary-pill{ display:inline-block; padding:6px 10px; border-radius:999px; border:1px solid var(--border); color: var(--muted); font-size:12px }
+    .kbd{ font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:12px; padding:2px 6px; border:1px solid var(--border); border-radius:6px; }
+    /* ====== Transitions ====== */
+    .fade-in{ animation: fade .25s ease both }
+    @keyframes fade{ from{opacity:0; transform: translateY(4px)} to{opacity:1; transform:none} }
+    /* ====== Responsive ====== */
+    @media (max-width: 920px){
+      .grid{ grid-template-columns: 1fr; }
+      .score-badge{ font-size: 44px }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container" style="display:flex; gap:16px; align-items:center;">
+      <div class="brand">
+        <div class="logo" aria-hidden="true"></div>
+        <div>
+          <h1>Prompt Quality Scorer</h1>
+          <div class="sub">형식·제약·예시·구조·테스트 가능성·길이 적합도를 반영한 정량 평가</div>
+        </div>
+      </div>
+      <div class="toolbar">
+        <button class="tbtn" id="toggleTheme">라이트/다크 전환</button>
+        <button class="tbtn" id="copyScore">점수 복사</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="grid">
+      <section class="card fade-in">
+        <div class="section-title">프롬프트</div>
+        <textarea id="prompt" placeholder="여기에 프롬프트를 붙여 넣어라. D′ 스타일 추천. Shift+Enter = 점수 계산"></textarea>
+        <div class="row">
+          <button class="btn" id="btnScore">점수 계산</button>
+          <button class="btn secondary" id="btnSample">샘플 D′</button>
+          <button class="btn secondary" id="btnClear">지우기</button>
+        </div>
+        <div class="hint">팁: 출력 형식과 예시를 코드블록으로 명시하고, 항목 수·길이·값 범위를 수치로 제한하면 점수가 높아진다.</div>
+        <div class="chips" id="chips"></div>
+      </section>
+
+      <aside class="card fade-in">
+        <div class="score-row">
+          <div class="score-badge"><span id="score">0.00</span></div>
+          <span id="grade" class="pill">–</span>
+        </div>
+        <div class="meter"><span id="meter"></span></div>
+
+        <div class="kvs"><div>Output Spec</div><div class="mono" id="m_output_spec">0.000</div></div>
+        <div class="kvs"><div>Constraints</div><div class="mono" id="m_constraints">0.000</div></div>
+        <div class="kvs"><div>Context Density</div><div class="mono" id="m_cd">0.000</div></div>
+        <div class="kvs"><div>Examples</div><div class="mono" id="m_examples">0.000</div></div>
+        <div class="kvs"><div>Structure</div><div class="mono" id="m_structure">0.000</div></div>
+        <div class="kvs"><div>Testability</div><div class="mono" id="m_testability">0.000</div></div>
+        <div class="kvs"><div>Length Fit</div><div class="mono" id="m_length_fit">0.000</div></div>
+        <div class="kvs"><div>Imperatives</div><div class="mono" id="m_imp">0.000</div></div>
+        <div class="kvs"><div>Named Entities</div><div class="mono" id="m_ne">0.000</div></div>
+        <div class="kvs"><div>Ambiguity Penalty</div><div class="mono" id="p_amb">0.000</div></div>
+        <div class="kvs"><div>Multitask Penalty</div><div class="mono" id="p_multi">0.000</div></div>
+        <div class="kvs"><div>Overlong List Penalty</div><div class="mono" id="p_ol">0.000</div></div>
+      </aside>
+    </div>
+
+    <section class="card fade-in" style="margin-top:18px">
+      <details>
+        <summary><span class="summary-pill">수식 및 가중치 / 단축키</span></summary>
+        <div style="margin-top:10px; color:var(--muted); font-size:13px; line-height:1.7">
+          점수는 <span class="mono">Q(P)=100·clip((가중합 신호) − (가중합 패널티))</span> 이다.
+          현재 구현은 간단 버전(외부 의존성 없음)으로, 아래 항목을 반영한다:
+          Output Spec, Constraints, Context Density, Examples, Structure, Testability, Length Fit, Imperatives, Named Entities 및 Ambiguity/Multitask/Overlong 패널티.
+          <div style="margin-top:8px"></div>
+          단축키: <span class="kbd">Shift</span>+<span class="kbd">Enter</span> = 점수 계산, <span class="kbd">Ctrl</span>+<span class="kbd">L</span> = 지우기, <span class="kbd">Ctrl</span>+<span class="kbd">D</span> = 샘플 입력.
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <script>
+    // ====== Algorithm (same as simple version) ======
+    const STOPWORDS_KO = new Set(`은 는 이 가 을 를 에 에서 으로 와 과 도 만 라면 라서 하고 하며 그리고 그러나 하지만 또 또한 또는 및 즉 즉시 매우 그냥 좀 더 가장 너무 거의 약간 아마 대충 등 등등 아니다 아닌 것 것들 위해 대해 대한`.split(/\s+/));
+    const STOPWORDS_EN = new Set(`the a an and or but if then else for to of in on at with without from by as is are was were be being been this that those these it its into about above below very just more most some any such not no nor only own same so than too can will would should could might may almost nearly maybe roughly approximately etc`.split(/\s+/));
+    const AMBIGUOUS_KO = new Set(`적절히 대충 적당히 빠르게 느리게 멋지게 좋게 잘 충분히 가능하면 최대한 최소한 합리적으로 적합하게 적당량 다양한 몇가지 약간 어느정도 대략`.split(/\s+/));
+    const AMBIGUOUS_EN = new Set(`quickly nicely better good appropriate roughly somewhat various several some kind of maybe possibly ideally at least as needed optimize improve handle gracefully reasonable`.split(/\s+/));
+    const IMPERATIVE_KO = new Set(`작성하라 작성해 작성해라 작성하세요 구현하라 구현해라 구현해 계산하라 계산해라 요약하라 요약해라 요약해 반환하라 반환해라 반환해 제공하라 제공해라 제공해 보여줘 출력하라 출력해라 출력해 나열하라 나열해라 분석하라 분석해라 분석해 설명하라 설명해라 설명해 검증하라 검증해라 검증해 테스트하라 테스트해라 테스트해 정규화하라 정규화해라 포맷하라 포맷해라 포맷해 변환하라 변환해라 변환해 비교하라 비교해라 비교해`.split(/\s+/));
+    const IMPERATIVE_EN = new Set(`write implement compute calculate summarize return provide show output list analyze explain verify test normalize format convert compare`.split(/\s+/));
+    const FORMAT_KEYWORDS = new Set(`JSON YAML CSV TSV Markdown 표 테이블 스키마 schema keys fields columns types code block fenced backticks array object boolean integer number string`.split(/\s+/));
+    const EXAMPLE_KEYWORDS = new Set(`예: 예시 예제 Example Examples Input Output Given When Then Test Case Sample`.split(/\s+/));
+    const CONSTRAINT_KEYWORDS = new Set(`정확히 반드시 최소 최대 적어도 많아도 없어야 해야 한다 must should exactly at least at most no more than no less than limit bounds within between`.split(/\s+/));
+    const UNITS = new Set(`개 명 번 % 퍼센트 원 달러 초 초간 분 시간 시 일 주 월 년 ms s sec secs seconds minutes hours days weeks months years MB GB KB km m cm kg g px pt`.split(/\s+/));
+
+    const W = { role:0.05, output_spec:0.15, constraints:0.15, context_density:0.10, examples:0.08, structure:0.10, testability:0.10, length_fit:0.10, clarity_imperatives:0.07, named_entities:0.10 };
+    const P = { ambiguity:0.15, multitask:0.10, overlong_list:0.05 };
+    const CFG = { mu:120, sigma:80, maxAmb:8, maxConstr:10, maxEx:6, maxImp:6, maxNE:10 };
+
+    const clamp01 = (x)=> x<0?0:(x>1?1:x);
+    const ratio = (n,d)=> d<=0?0: clamp01(n/d);
+    const tokenize = (t)=> t.match(/[A-Za-z0-9%]+|[가-힣]+|[\[\]\(\)\{\}\-_/.:;,#]/g) || [];
+    const countMatches = (re,t)=> (t.match(re)||[]).length;
+    const isNum = (x)=> /^\d+(\.\d+)?$/.test(x);
+    const isUnit = (x)=> UNITS.has(x);
+    const isTitle = (x)=> /^[A-Z][a-z]+$/.test(x);
+    const gaussian = (L,mu,s)=> Math.exp(-((L-mu)**2)/(2*(s**2)));
+
+    async function scorePrompt(prompt){
+      const toks = tokenize(prompt);
+      const T = toks.length;
+
+      const stopHits = toks.filter(t=>STOPWORDS_EN.has(t.toLowerCase()) || STOPWORDS_KO.has(t)).length;
+      const contentRatio = ratio(T - stopHits, Math.max(T,1));
+
+      const role = /\bYou are\b|너는|역할:|역할은|역할을|페르소나|persona/i.test(prompt) ? 1 : 0;
+
+      const outputKw = toks.filter(t=>FORMAT_KEYWORDS.has(t) || FORMAT_KEYWORDS.has(t.toLowerCase())).length;
+      const fences = countMatches(/```/g, prompt);
+      const outputSpec = clamp01((outputKw + (fences?1:0))/4.0);
+
+      const numHits = toks.filter(isNum).length;
+      const unitHits = toks.filter(isUnit).length;
+      const constrKw = toks.filter(t=>CONSTRAINT_KEYWORDS.has(t) || CONSTRAINT_KEYWORDS.has(t.toLowerCase())).length;
+      const cmpHits = countMatches(/\b(>=|<=|>|<|==|!=)\b/g, prompt);
+      const constraints = clamp01((numHits + unitHits + constrKw + cmpHits) / CFG.maxConstr);
+
+      const exampleHits = toks.filter(t=>EXAMPLE_KEYWORDS.has(t) || EXAMPLE_KEYWORDS.has(t.toLowerCase())).length + (fences>=2?1:0);
+      const examples = clamp01(exampleHits / CFG.maxEx);
+
+      const numbered = countMatches(/^\s*\d+[.)]\s/gm, prompt);
+      const bullets = countMatches(/^\s*[-*]\s/gm, prompt);
+      const headings = countMatches(/^#{1,3}\s/gm, prompt);
+      const structure = clamp01((numbered + bullets + headings) / 6.0);
+
+      const testTerms = countMatches(/\b(must|should|exactly|include|contain|no more than|pass tests?)\b/gi, prompt)
+                      + countMatches(/(키|필수|포함해야|포함할 것|정확히|테스트|검증)/g, prompt);
+      const schemaCues = countMatches(/"\w+"\s*:\s*"(string|number|boolean|array|object)"/g, prompt);
+      const testability = clamp01((testTerms + schemaCues) / 8.0);
+
+      const lengthFit = clamp01(gaussian(T, CFG.mu, CFG.sigma));
+
+      const impHits = toks.filter(t=>IMPERATIVE_EN.has(t.toLowerCase()) || IMPERATIVE_KO.has(t)).length;
+      const clarity = clamp01(impHits / 3.0);
+
+      const quoted = countMatches(/["“”‘’'][^"“”‘’']+["“”‘’']/g, prompt);
+      const title = toks.filter(isTitle).length;
+      const named = clamp01((quoted + title) / CFG.maxNE);
+
+      const ambHits = toks.filter(t=>AMBIGUOUS_EN.has(t.toLowerCase()) || AMBIGUOUS_KO.has(t)).length;
+      const ambiguity = clamp01(ambHits / CFG.maxAmb);
+
+      const multitask = clamp01(Math.max(0, impHits - 1) / CFG.maxImp);
+      const overlong = clamp01(Math.max(0, (numbered + bullets) - 10) / 10.0);
+
+      const positive = W.role*role + W.output_spec*outputSpec + W.constraints*constraints + W.context_density*contentRatio + W.examples*examples + W.structure*structure + W.testability*testability + W.length_fit*lengthFit + W.clarity_imperatives*clarity + W.named_entities*named;
+      const negative = P.ambiguity*ambiguity + P.multitask*multitask + P.overlong_list*overlong;
+
+      const score = Math.round(clamp01(positive - negative)*10000)/100;
+      return {score, tokens:T, role_present:role, output_spec:to3(outputSpec), constraints:to3(constraints), context_density:to3(contentRatio), examples:to3(examples), structure:to3(structure), testability:to3(testability), length_fit:to3(lengthFit), clarity_imperatives:to3(clarity), named_entities:to3(named), ambiguity_penalty:to3(ambiguity), multitask_penalty:to3(multitask), overlong_list_penalty:to3(overlong)};
+    }
+    const to3 = (x)=> +x.toFixed(3);
+
+    function fill(m){
+      const set=(id,v)=>document.getElementById(id).textContent=(typeof v==="number"? v.toFixed(3):v);
+      document.getElementById("score").textContent = m.score.toFixed(2);
+      document.getElementById("meter").style.width = Math.max(2,m.score)+"%";
+      const grade = document.getElementById("grade");
+      let g="Needs Work", c="var(--bad)";
+      if(m.score>=85){ g="Excellent"; c="var(--good)"; } else if(m.score>=70){ g="Good"; c="var(--accent)"; } else if(m.score>=50){ g="Fair"; c="var(--warn)"; }
+      grade.textContent=g; grade.style.borderColor=c; grade.style.color=c;
+      set("m_output_spec", m.output_spec);
+      set("m_constraints", m.constraints);
+      set("m_cd", m.context_density);
+      set("m_examples", m.examples);
+      set("m_structure", m.structure);
+      set("m_testability", m.testability);
+      set("m_length_fit", m.length_fit);
+      set("m_imp", m.clarity_imperatives);
+      set("m_ne", m.named_entities);
+      set("p_amb", m.ambiguity_penalty);
+      set("p_multi", m.multitask_penalty);
+      set("p_ol", m.overlong_list_penalty);
+    }
+
+    // Samples
+    function sample(name){
+      if(name==="short"){ return "도와줘."; }
+      if(name==="semi"){ return "한국어로 최신 연구 논문을 요약해줘. 세 문장으로 간결하게."; }
+      if(name==="json"){ return `너는 기술 보고서 요약가다. 다음 논문을 한국어로 요약하라.
+출력은 JSON이며 정확히 ["title","method","results"] 키만 포함한다.
+각 값은 1~2문장, 숫자는 원문 근거와 함께 표기(예: accuracy=92.1%).
+추측 금지. 불확실한 점은 "results" 말미에 (uncertain: 이유)로 표시.
+예시:
+\`\`\`json
+{"title":"","method":"","results":""}
+\`\`\``; }
+      if(name==="multi"){ return `다음 제품 리뷰를 분석하고 요약하고 감성 분류하고 키워드 추출하고
+경쟁사와 비교하고 가격 전략을 제안하고 번역까지 수행하라.
+표와 그래프도 만들어 보여주고, 코드로 구현하고 테스트까지 해라.`; }
+      return '';
+    }
+    function improvedD(){
+      return `역할: 보안 아키텍트. 아래 요구사항을 충족하는 위협 모델 요약을 작성하라.
+
+출력 형식:
+\`\`\`jsonl
+{"vector":"","impact":"","mitigation":"","sev":""}
+\`\`\`
+
+제약 조건:
+1) 출력은 반드시 JSON Lines 형식일 것.
+2) 항목 수는 정확히 5개.
+3) 각 항목은 필드 ["vector","impact","mitigation","sev"]만 포함.
+4) "sev" 값은 ["low","med","high"] 중 하나.
+5) "impact" 값은 15자 이하의 한국어.
+6) 불확실하거나 정보가 부족한 경우 "mitigation":"investigate"로 표기.
+7) 틀린 사실을 추측하지 말 것.
+
+예시:
+\`\`\`jsonl
+{"vector":"SQLi","impact":"DB 노출","mitigation":"WAF","sev":"high"}
+{"vector":"XSS","impact":"세션 탈취","mitigation":"CSP","sev":"med"}
+\`\`\``;
+    }
+
+    // UI wiring
+    document.getElementById("btnScore").addEventListener("click", async ()=>{
+      const m = await scorePrompt(document.getElementById("prompt").value);
+      fill(m);
+    });
+    document.getElementById("btnSample").addEventListener("click", ()=>{
+      document.getElementById("prompt").value = improvedD();
+      document.getElementById("prompt").focus();
+    });
+    document.getElementById("btnClear").addEventListener("click", ()=>{
+      document.getElementById("prompt").value = "";
+      document.getElementById("prompt").focus();
+    });
+
+    // Chips
+    const chipDefs = [
+      ["짧고 모호","short"], ["약간 구체적","semi"], ["형식 명시","json"], ["멀티태스크 과다","multi"]
+    ];
+    const chips = document.getElementById("chips");
+    chipDefs.forEach(([label,key])=>{
+      const c = document.createElement("span");
+      c.className = "chip";
+      c.textContent = label;
+      c.addEventListener("click", ()=>{
+        document.getElementById("prompt").value = sample(key);
+        document.getElementById("prompt").focus();
+      });
+      chips.appendChild(c);
+    });
+
+    // Keyboard shortcuts
+    const textarea = document.getElementById("prompt");
+    textarea.addEventListener("keydown", async (e)=>{
+      if(e.key === "Enter" && e.shiftKey){
+        e.preventDefault();
+        const m = await scorePrompt(textarea.value);
+        fill(m);
+      } else if(e.ctrlKey && (e.key.toLowerCase()==="l")){
+        e.preventDefault();
+        document.getElementById("btnClear").click();
+      } else if(e.ctrlKey && (e.key.toLowerCase()==="d")){
+        e.preventDefault();
+        document.getElementById("btnSample").click();
+      }
+    });
+
+    // Toolbar actions
+    document.getElementById("toggleTheme").addEventListener("click", ()=>{
+      const html = document.documentElement;
+      const next = html.getAttribute("data-theme")==="light" ? "dark" : "light";
+      html.setAttribute("data-theme", next);
+    });
+    document.getElementById("copyScore").addEventListener("click", ()=>{
+      const score = document.getElementById("score").textContent;
+      navigator.clipboard.writeText(score).then(()=>{
+        const btn = document.getElementById("copyScore");
+        const old = btn.textContent;
+        btn.textContent = "복사됨";
+        setTimeout(()=>btn.textContent=old, 1200);
+      });
+    });
+  </script>
+</body>
+</html>
